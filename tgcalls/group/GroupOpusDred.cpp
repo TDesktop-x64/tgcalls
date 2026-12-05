@@ -36,10 +36,8 @@ constexpr absl::string_view kDredAllocation = "min:40kbps,max:40kbps";
     "WebRTC-MixedCodecSimulcast/Enabled/"
 #define TGCALLS_GROUP_DRED_RECEIVE_TRIALS "WebRTC-Audio-OpusDred/Enabled/WebRTC-Audio-OpusGeneratePlc/Enabled/"
 
-constexpr char kCustomEngineTrials[] =
-    "WebRTC-Audio-Allocation/min:32kbps,max:32kbps/" TGCALLS_GROUP_CUSTOM_ENGINE_TRIALS_TAIL;
-constexpr char kCustomEngineTrialsReceive[] =
-    "WebRTC-Audio-Allocation/min:32kbps,max:32kbps/" TGCALLS_GROUP_CUSTOM_ENGINE_TRIALS_TAIL
+constexpr char kCustomEngineTrials[] = TGCALLS_GROUP_CUSTOM_ENGINE_TRIALS_TAIL;
+constexpr char kCustomEngineTrialsReceive[] = TGCALLS_GROUP_CUSTOM_ENGINE_TRIALS_TAIL
     TGCALLS_GROUP_DRED_RECEIVE_TRIALS;
 constexpr char kCustomEngineTrialsSend[] =
     "WebRTC-Audio-Allocation/min:40kbps,max:40kbps/" TGCALLS_GROUP_CUSTOM_ENGINE_TRIALS_TAIL;

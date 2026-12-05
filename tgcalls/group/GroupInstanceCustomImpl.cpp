@@ -1,4 +1,4 @@
-﻿#include "GroupInstanceCustomImpl.h"
+#include "GroupInstanceCustomImpl.h"
 
 #include <memory>
 #include <iomanip>
@@ -533,9 +533,9 @@ public:
             const uint8_t opusPTimeMs = 10;
 
             webrtc::Codec opusCodec = webrtc::CreateAudioCodec(111, "opus", 48000, 2);
-            opusCodec.SetParam(cricket::kCodecParamMinBitrate, opusMinBitrateKbps);
-            opusCodec.SetParam(cricket::kCodecParamStartBitrate, opusStartBitrateKbps);
-            opusCodec.SetParam(cricket::kCodecParamMaxBitrate, opusMaxBitrateKbps);
+            opusCodec.SetParam(webrtc::kCodecParamMinBitrate, opusMinBitrateKbps);
+            opusCodec.SetParam(webrtc::kCodecParamStartBitrate, opusStartBitrateKbps);
+            opusCodec.SetParam(webrtc::kCodecParamMaxBitrate, opusMaxBitrateKbps);
             opusCodec.SetParam(webrtc::kCodecParamUseInbandFec, 1);
             opusCodec.SetParam(webrtc::kCodecParamPTime, opusPTimeMs);
 
@@ -967,11 +967,6 @@ public:
     _getVideoSource(descriptor.getVideoSource),
     _disableIncomingChannels(descriptor.disableIncomingChannels),
     _useDummyChannel(descriptor.useDummyChannel),
-    // With DRED a fixed 40 kbit/s (GroupOpusDred.h), whatever the app asks; no DRED without usable weights.
-    _outgoingAudioBitrateKbit(groupDredFixedPacketLossPercent(descriptor.dredFixedPacketLossPercent,
-                                                              groupOpusDnnWeightsUsable(descriptor.opusDnnWeights)) > 0
-                                  ? kGroupDredBitrateBps / 1000
-                                  : descriptor.outgoingAudioBitrateKbit),
     _dredFixedPacketLossPercent(groupDredFixedPacketLossPercent(descriptor.dredFixedPacketLossPercent,
                                                                 groupOpusDnnWeightsUsable(descriptor.opusDnnWeights))),
     _dredReceiveEnabled(groupDredReceiveEnabled(descriptor.dredReceiveEnabled,
@@ -1001,7 +996,10 @@ public:
     _missingPacketBuffer(50),
     _onMutedSpeechActivityDetected(std::move(descriptor.onMutedSpeechActivityDetected)),
     _stereoMode(descriptor.enableStereoMode),
-    _customBitrate(descriptor.customBitrate),
+    // With DRED a fixed 40 kbit/s (GroupOpusDred.h), whatever the app asks; no DRED without usable weights.
+    _customBitrate(_dredFixedPacketLossPercent > 0
+                      ? kGroupDredBitrateBps / 1000
+                      : descriptor.customBitrate),
     _HDVideo(descriptor.enableHDVideo) {
         assert(_threads->getMediaThread()->IsCurrent());
 
@@ -1075,27 +1073,6 @@ public:
             &_mainConnectionTrialsToken));
         RTC_LOG(LS_INFO) << "GroupInstanceCustomImpl: Opus DRED "
             << groupOpusDredDescription(_dredFixedPacketLossPercent, _dredReceiveEnabled, _opusDnnWeights);
-        if (_videoContentType != VideoContentType::Screencast) {
-            webrtc::field_trial::InitFieldTrialsFromString(
-                "WebRTC-Audio-Allocation/min:32kbps,max:510kbps/"
-                "WebRTC-Audio-OpusMinPacketLossRate/Enabled-1/"
-                "WebRTC-TaskQueuePacer/Enabled/"
-                "WebRTC-VP8ConferenceTemporalLayers/1/"
-                "WebRTC-Audio-MinimizeResamplingOnMobile/Enabled/"
-                "WebRTC-BweLossExperiment/Enabled/"
-            );
-        } else {
-            webrtc::field_trial::InitFieldTrialsFromString(
-            "WebRTC-DataChannel-Dcsctp/Enabled/"
-                "WebRTC-Audio-Allocation/min:32kbps,max:32kbps/"
-                "WebRTC-Audio-OpusMinPacketLossRate/Enabled-1/"
-                "WebRTC-TaskQueuePacer/Enabled/"
-                "WebRTC-VP8ConferenceTemporalLayers/1/"
-                "WebRTC-Audio-MinimizeResamplingOnMobile/Enabled/"
-            	"WebRTC-BweLossExperiment/Enabled/"
-            "WebRTC-Video-DiscardPacketsWithUnknownSsrc/Enabled/"
-            );
-        }
 
         bool takeAudioLevelFromNetwork = _e2eEncryptDecrypt == nullptr;
 
@@ -1901,39 +1878,20 @@ public:
             _outgoingAudioChannel->SetRtpTransport(_rtpTransport);
         });
 
-        uint16_t opusMinBitrateKbps = 32;
-        uint16_t opusMaxBitrateKbps = 510;
-        uint16_t opusStartBitrateKbps = 32;
-        uint8_t opusPTimeMs = 120;
+        const auto stereo = _stereoMode
+            && _videoContentType != VideoContentType::Screencast;
+        const auto opusPTimeMs = (_customBitrate >= 64
+            && _videoContentType != VideoContentType::Screencast) ? 10 : 120;
 
-        webrtc::Codec opusCodec = webrtc::CreateAudioCodec(111, "opus", 48000, 2);
+        auto opusCodec = webrtc::CreateAudioCodec(111, "opus", 48000, 2);
         opusCodec.AddFeedbackParam(webrtc::FeedbackParam(webrtc::kRtcpFbParamTransportCc));
-        if (_customBitrate) {
-            opusMinBitrateKbps = _customBitrate;
-            opusMaxBitrateKbps = _customBitrate;
-            opusStartBitrateKbps = _customBitrate;
-        }
-        opusCodec.SetParam(webrtc::kCodecParamMinBitrate, opusMinBitrateKbps);
-        opusCodec.SetParam(webrtc::kCodecParamStartBitrate, opusStartBitrateKbps);
-        opusCodec.SetParam(webrtc::kCodecParamMaxBitrate, opusMaxBitrateKbps);
+        opusCodec.SetParam(webrtc::kCodecParamMinBitrate, _customBitrate);
+        opusCodec.SetParam(webrtc::kCodecParamStartBitrate, _customBitrate);
+        opusCodec.SetParam(webrtc::kCodecParamMaxBitrate, _customBitrate);
         opusCodec.SetParam(webrtc::kCodecParamUseInbandFec, 1);
         opusCodec.SetParam(webrtc::kCodecParamPTime, opusPTimeMs);
-        if (_customBitrate >= 64 && _videoContentType != VideoContentType::Screencast) {
-            opusPTimeMs = 10;
-            opusCodec.SetParam(cricket::kCodecParamMaxAverageBitrate, _customBitrate * 1000 * 2);
-            opusCodec.SetParam(cricket::kCodecParamStereo, 1);
-            RTC_LOG(LS_INFO) << "Stereo mode is enabled.";
-        } else {
-            opusMinBitrateKbps = 32;
-            opusMaxBitrateKbps = 32;
-            opusStartBitrateKbps = 32;
-            opusCodec.SetParam(cricket::kCodecParamMaxAverageBitrate, _customBitrate * 1000);
-            if (_videoContentType == VideoContentType::Screencast) {
-				opusCodec.SetParam(cricket::kCodecParamStereo, 0);
-            } else {
-                opusCodec.SetParam(cricket::kCodecParamStereo, _stereoMode ? 1 : 0);
-            }
-        }
+        opusCodec.SetParam(webrtc::kCodecParamMaxAverageBitrate, _customBitrate * 1000);
+        opusCodec.SetParam(webrtc::kCodecParamStereo, stereo ? 1 : 0);
 
         auto outgoingAudioDescription = std::make_unique<webrtc::AudioContentDescription>();
         outgoingAudioDescription->AddRtpHeaderExtension(webrtc::RtpExtension(webrtc::RtpExtension::kAudioLevelUri, webrtc::RtpHeaderExtensionId(1)));
@@ -2387,19 +2345,11 @@ public:
                 preferences.max_bitrate_bps = std::max(preferences.min_bitrate_bps, (1020 + 32) * 1000 * (_HDVideo ? 20 : 1));
             }
         } else {
-            if (_customBitrate >= 64 && !_stereoMode) {
-                preferences.min_bitrate_bps = 32 * 1000;
-                if (resetStartBitrate) {
-                    preferences.start_bitrate_bps = 32 * 1000;
-                }
-                preferences.max_bitrate_bps = 32 * 1000;
-            } else {
-                preferences.min_bitrate_bps = _customBitrate * 1000;
-                if (resetStartBitrate) {
-                    preferences.start_bitrate_bps = _customBitrate * 1000;
-                }
-                preferences.max_bitrate_bps = _customBitrate * 1000;
+            preferences.min_bitrate_bps = _customBitrate * 1000;
+            if (resetStartBitrate) {
+                preferences.start_bitrate_bps = _customBitrate * 1000;
             }
+            preferences.max_bitrate_bps = _customBitrate * 1000;
         }
 
         settings.min_bitrate_bps = preferences.min_bitrate_bps;
@@ -3110,8 +3060,6 @@ public:
         }
     }
 
-    void addIncomingVideoOutput(std::string const &endpointId, std::weak_ptr<webrtc::VideoSinkInterface<webrtc::VideoFrame>> sink) {
-    
     void setIsStereoModeEnabled(bool isStereoModeEnabled) {
         _stereoMode = isStereoModeEnabled;
         RTC_LOG(LS_INFO) << "Destroy and re-create audio channel.";
@@ -3119,6 +3067,7 @@ public:
         createOutgoingAudioChannel();
     }
 
+    void addIncomingVideoOutput(std::string const &endpointId, std::weak_ptr<webrtc::VideoSinkInterface<webrtc::VideoFrame>> sink) {
         if (_sharedVideoInformation && endpointId == _sharedVideoInformation->endpointId) {
             if (_videoCapture) {
                 _videoCaptureSink->addSink(sink);

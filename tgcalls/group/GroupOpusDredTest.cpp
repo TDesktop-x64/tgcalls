@@ -38,7 +38,6 @@ int g_failures = 0;
 
 // The custom group engine's trials before DRED (GroupInstanceCustomImpl::start).
 const char kTodaysCustomEngineTrials[] =
-    "WebRTC-Audio-Allocation/min:32kbps,max:32kbps/"
     "WebRTC-Audio-MinimizeResamplingOnMobile/Enabled/"
     "WebRTC-BweLossExperiment/Enabled/"
     "WebRTC-Video-DiscardPacketsWithUnknownSsrc/Enabled/"
@@ -217,7 +216,7 @@ void TestCustomEngineTrials() {
     CHECK_TRUE(both.find("WebRTC-Audio-OpusGeneratePlc/Enabled/") != std::string::npos);
     CHECK_TRUE(both.find("min:32kbps") == std::string::npos);
     const std::string receiveOnly = tgcalls::groupCustomEngineFieldTrials(true, false);
-    CHECK_TRUE(receiveOnly.find("WebRTC-Audio-Allocation/min:32kbps,max:32kbps/") != std::string::npos);
+    CHECK_TRUE(receiveOnly.find("WebRTC-Audio-Allocation/") == std::string::npos);
     CHECK_TRUE(receiveOnly.find("WebRTC-Audio-OpusDred/Enabled/") != std::string::npos);
 }
 

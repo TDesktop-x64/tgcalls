@@ -69,7 +69,7 @@ std::string groupOpusDredDescription(int dredFixedPacketLossPercent, bool receiv
 std::string groupOpusDredFieldTrial(absl::string_view key, bool receive, bool send);
 
 // The custom group engine's whole process-wide trial string (GroupInstanceCustomImpl::start): today's, with the audio
-// allocation at 40 instead of 32 kbit/s when sending DRED and the two receive trials when receiving. Static storage:
+// allocation fixed at 40 kbit/s when sending DRED and the two receive trials when receiving. Static storage:
 // webrtc::DeprecatedGlobalFieldTrials::Set keeps the pointer.
 const char *groupCustomEngineFieldTrials(bool receive, bool send);
 

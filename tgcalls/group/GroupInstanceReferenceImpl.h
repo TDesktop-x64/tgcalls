@@ -33,6 +33,7 @@ public:
 
     void setIsMuted(bool isMuted) override;
     void setIsNoiseSuppressionEnabled(bool isNoiseSuppressionEnabled) override;
+    void setIsStereoModeEnabled(bool isStereoModeEnabled) override;
     void setVideoCapture(std::shared_ptr<VideoCaptureInterface> videoCapture) override;
     void setVideoSource(std::function<webrtc::scoped_refptr<webrtc::VideoTrackSourceInterface>()> getVideoSource) override;
     void setAudioOutputDevice(std::string id) override;

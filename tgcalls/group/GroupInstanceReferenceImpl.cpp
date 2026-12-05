@@ -582,6 +582,7 @@ public:
         , _dataChannelMessageReceived(std::move(descriptor.dataChannelMessageReceived))
         , _minOutgoingVideoBitrateKbit(descriptor.minOutgoingVideoBitrateKbit)
         , _userIds(std::make_shared<GRUserIdRegistry>())
+        , _stereoMode(descriptor.enableStereoMode)
         , _e2eEncryptDecrypt(std::move(descriptor.e2eEncryptDecrypt))
         , _onAudioFrame(std::move(descriptor.onAudioFrame))
         , _onPlayoutFrame(std::move(descriptor.onPlayoutFrame))
@@ -1001,10 +1002,10 @@ public:
             if (params.encodings.empty()) {
                 params.encodings.push_back(webrtc::RtpEncodingParameters());
             }
-            // With DRED a fixed 40000 bps (WebRTC-Audio-Allocation pins it under congestion too), not the ×1024.
+            // With DRED a fixed 40000 bps (WebRTC-Audio-Allocation pins it under congestion too).
             params.encodings[0].max_bitrate_bps = _dredFixedPacketLossPercent > 0
                 ? kGroupDredBitrateBps
-                : _outgoingAudioBitrateKbit * 1024;
+                : _outgoingAudioBitrateKbit * 1000;
             _outgoingAudioTransceiver->sender()->SetParameters(params);
 
             if (_e2eEncryptDecrypt) {
@@ -1552,6 +1553,16 @@ public:
                 // a server-produced answer ever asks for it.
                 opus.params["ptime"] = "60";
                 opus.params["maxptime"] = "120";
+                if (isFirstAudio) {
+                    opus.SetParam(
+                        webrtc::kCodecParamMaxAverageBitrate,
+                        _dredFixedPacketLossPercent > 0
+                            ? kGroupDredBitrateBps
+                            : _outgoingAudioBitrateKbit * 1000);
+                    const auto stereo = _stereoMode
+                        && _videoContentType != VideoContentType::Screencast;
+                    opus.SetParam(webrtc::kCodecParamStereo, stereo ? 1 : 0);
+                }
                 audioContent->AddCodec(opus);
                 audioContent->set_rtcp_mux(true);
 
@@ -1921,6 +1932,16 @@ public:
             _noiseSuppressionConfiguration->isEnabled = isNoiseSuppressionEnabled;
         }
     }
+
+    void setIsStereoModeEnabled(bool isStereoModeEnabled) {
+        if (_stereoMode == isStereoModeEnabled
+            || _videoContentType == VideoContentType::Screencast) {
+            return;
+        }
+        _stereoMode = isStereoModeEnabled;
+        renegotiate();
+    }
+
     void setVideoCapture(std::shared_ptr<VideoCaptureInterface> videoCapture) {
         if (_videoCapture && _videoCapture != videoCapture && _ownPreviewOutputSet) {
             _videoCapture->setOutput(nullptr);
@@ -3212,6 +3233,7 @@ private:
     std::shared_ptr<GRMyAudioLevelHolder> _myAudioLevel;
     std::shared_ptr<NoiseSuppressionConfiguration> _noiseSuppressionConfiguration;
     bool _isMuted = true;
+    bool _stereoMode = false;
     GroupEncryptDecryptFunction _e2eEncryptDecrypt;
     std::function<void(uint32_t, const AudioFrame &)> _onAudioFrame;
     std::function<void(int16_t *, size_t, size_t, uint32_t)> _onPlayoutFrame;
@@ -3354,6 +3376,13 @@ void GroupInstanceReferenceImpl::setIsNoiseSuppressionEnabled(bool isNoiseSuppre
         unwrapped->setIsNoiseSuppressionEnabled(isNoiseSuppressionEnabled);
     });
 }
+
+void GroupInstanceReferenceImpl::setIsStereoModeEnabled(bool isStereoModeEnabled) {
+    _internal->perform([isStereoModeEnabled](GroupInstanceReferenceInternal *unwrapped) {
+        unwrapped->setIsStereoModeEnabled(isStereoModeEnabled);
+    });
+}
+
 void GroupInstanceReferenceImpl::setVideoCapture(std::shared_ptr<VideoCaptureInterface> videoCapture) {
     _internal->perform([videoCapture = std::move(videoCapture)](GroupInstanceReferenceInternal *unwrapped) mutable {
         unwrapped->setVideoCapture(std::move(videoCapture));
